@@ -1535,7 +1535,8 @@
             successMsg.classList.add('hidden');
             if (errorMsg) errorMsg.classList.add('hidden');
 
-            const orderCode = 'EXPERT' + Math.floor(100000 + Math.random() * 900000);
+            const numericOrderCode = Number(String(Date.now()).slice(-8));
+            let orderCode = 'EXPERT' + String(numericOrderCode).slice(-6);
 
             const payload = {
                 time: new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }),
@@ -1554,7 +1555,28 @@
             };
 
             try {
-                // 1. Thử gửi qua Vercel serverless /api/register nếu chạy trên Vercel
+                // 1. Gọi /api/payos-create-payment nếu đã cấu hình PayOS
+                let payosData = null;
+                try {
+                    const pResp = await fetch('/api/payos-create-payment', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            numericOrderCode,
+                            amount: 6600000,
+                            description: orderCode
+                        })
+                    });
+                    if (pResp.ok) {
+                        const pj = await pResp.json();
+                        if (pj && pj.ok && pj.configured) {
+                            payosData = pj;
+                            orderCode = String(pj.orderCode || orderCode);
+                        }
+                    }
+                } catch (_) {}
+
+                // 2. Thử gửi qua Vercel serverless /api/register nếu chạy trên Vercel
                 let sent = false;
                 try {
                     const localResp = await fetch('/api/register', {
@@ -1565,7 +1587,7 @@
                     if (localResp.ok) sent = true;
                 } catch (_) {}
 
-                // 2. Gửi trực tiếp đến Google Apps Script Webhook (no-cors đảm bảo luôn thông suốt)
+                // 3. Gửi trực tiếp đến Google Apps Script Webhook (no-cors đảm bảo luôn thông suốt)
                 if (GOOGLE_SHEET_WEBHOOK_URL) {
                     await fetch(GOOGLE_SHEET_WEBHOOK_URL, {
                         method: 'POST',
@@ -1576,14 +1598,16 @@
                     sent = true;
                 }
 
-                // Cập nhật thông tin học viên & mã QR VietQR SePay vào bảng chuyển khoản & popup
-                latestTransferNote = orderCode + " " + phone;
+                // Cập nhật thông tin học viên & mã QR VietQR (ưu tiên PayOS nếu đã kết nối, dự phòng VietQR Techcombank)
+                latestTransferNote = payosData?.description ? payosData.description : (orderCode + " " + phone);
                 const noteInline = document.getElementById('payment-transfer-note');
                 const noteModal = document.getElementById('modal-transfer-note');
                 if (noteInline) noteInline.innerText = latestTransferNote;
                 if (noteModal) noteModal.innerText = latestTransferNote;
 
-                const sepayQrUrl = 'https://qr.sepay.vn/img?acc=894567&bank=Techcombank&amount=6600000&des=' + encodeURIComponent(orderCode);
+                const sepayQrUrl = payosData?.qrCode
+                    ? ('https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=' + encodeURIComponent(payosData.qrCode))
+                    : ('https://qr.sepay.vn/img?acc=894567&bank=Techcombank&amount=6600000&des=' + encodeURIComponent(orderCode));
                 const inlineQr = document.getElementById('inline-qr-img');
                 const modalQr = document.getElementById('modal-qr-img');
                 if (inlineQr) inlineQr.src = sepayQrUrl;
