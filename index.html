@@ -927,11 +927,15 @@
                                 <!-- QR Code Column -->
                                 <div class="md:col-span-5 flex flex-col items-center">
                                     <div class="bg-white p-2.5 rounded-2xl shadow-xl border-2 border-cyan-400/50 max-w-[210px] w-full">
-                                        <img src="assets/images/qr_techcombank_astronixa.jpg" alt="Mã QR Chuyển Khoản Công Ty TNHH Astronixa - Techcombank" class="w-full h-auto rounded-xl object-contain">
+                                        <img id="inline-qr-img" src="assets/images/qr_techcombank_astronixa.jpg" onerror="this.onerror=null;this.src='assets/images/qr_techcombank_astronixa.jpg';" alt="Mã QR Chuyển Khoản Công Ty TNHH Astronixa - Techcombank" class="w-full h-auto rounded-xl object-contain">
                                     </div>
                                     <span class="text-[11px] text-cyan-300 font-medium mt-2 flex items-center text-center">
-                                        <i data-lucide="scan-line" class="w-3.5 h-3.5 mr-1"></i> Quét mã VietQR nhanh 24/7
+                                        <i data-lucide="scan-line" class="w-3.5 h-3.5 mr-1"></i> Quét mã VietQR SePay 24/7
                                     </span>
+                                    <div id="inline-sepay-status" class="mt-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-300 text-[11px] font-semibold flex items-center gap-1.5">
+                                        <span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
+                                        Chờ SePay xác nhận tự động...
+                                    </div>
                                 </div>
 
                                 <!-- Bank Account Details Column -->
@@ -1311,11 +1315,15 @@
                 <!-- QR Code Box -->
                 <div class="md:col-span-5 flex flex-col items-center">
                     <div class="bg-white p-3 rounded-2xl shadow-2xl border-2 border-cyan-400 max-w-[230px] w-full">
-                        <img src="assets/images/qr_techcombank_astronixa.jpg" alt="Mã QR VietQR Techcombank - Công Ty TNHH Astronixa" class="w-full h-auto rounded-xl object-contain">
+                        <img id="modal-qr-img" src="assets/images/qr_techcombank_astronixa.jpg" onerror="this.onerror=null;this.src='assets/images/qr_techcombank_astronixa.jpg';" alt="Mã QR VietQR Techcombank - Công Ty TNHH Astronixa" class="w-full h-auto rounded-xl object-contain">
                     </div>
                     <span class="text-xs text-cyan-300 font-semibold mt-2.5 flex items-center">
-                        <i data-lucide="scan-line" class="w-4 h-4 mr-1.5"></i> Quét mã VietQR 24/7
+                        <i data-lucide="scan-line" class="w-4 h-4 mr-1.5"></i> Quét mã VietQR SePay 24/7
                     </span>
+                    <div id="modal-sepay-status" class="mt-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-300 text-[11px] font-semibold flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
+                        Chờ SePay xác nhận tự động...
+                    </div>
                 </div>
 
                 <!-- Bank Info Box -->
@@ -1422,6 +1430,44 @@
         const GOOGLE_SHEET_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbwlYK0UcsFwZStFfjWhMUcT-62HDwJx32_kCtYfuaNYqnI9ebD9T1lOzkGu9PYkBSRX/exec";
 
         let latestTransferNote = "Ohana AI Expert";
+        let sepayPollTimer = null;
+
+        function startSepayPolling(orderCode) {
+            if (sepayPollTimer) clearInterval(sepayPollTimer);
+            const inlineStatus = document.getElementById('inline-sepay-status');
+            const modalStatus = document.getElementById('modal-sepay-status');
+            const pendingHtml = '<span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span> Chờ SePay xác nhận tự động...';
+            if (inlineStatus) {
+                inlineStatus.className = 'mt-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-300 text-[11px] font-semibold flex items-center gap-1.5';
+                inlineStatus.innerHTML = pendingHtml;
+            }
+            if (modalStatus) {
+                modalStatus.className = 'mt-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-300 text-[11px] font-semibold flex items-center gap-1.5';
+                modalStatus.innerHTML = pendingHtml;
+            }
+
+            sepayPollTimer = setInterval(async () => {
+                try {
+                    const resp = await fetch('/api/payment-status?code=' + encodeURIComponent(orderCode));
+                    if (!resp.ok) return;
+                    const data = await resp.json();
+                    if (data && data.paid) {
+                        clearInterval(sepayPollTimer);
+                        sepayPollTimer = null;
+                        const paidHtml = '✓ ĐÃ NHẬN THANH TOÁN SEPAY THÀNH CÔNG!';
+                        const paidClass = 'mt-2 px-3.5 py-1.5 rounded-full bg-emerald-500/25 border border-emerald-400 text-emerald-300 text-xs font-extrabold flex items-center gap-1.5 shadow-lg';
+                        if (inlineStatus) {
+                            inlineStatus.className = paidClass;
+                            inlineStatus.innerHTML = paidHtml;
+                        }
+                        if (modalStatus) {
+                            modalStatus.className = paidClass;
+                            modalStatus.innerHTML = paidHtml;
+                        }
+                    }
+                } catch (_) {}
+            }, 3000);
+        }
 
         function copyTextValue(val, btnEl) {
             if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -1489,8 +1535,11 @@
             successMsg.classList.add('hidden');
             if (errorMsg) errorMsg.classList.add('hidden');
 
+            const orderCode = 'EXPERT' + Math.floor(100000 + Math.random() * 900000);
+
             const payload = {
                 time: new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }),
+                order_code: orderCode,
                 full_name: name,
                 phone: phone,
                 email: email,
@@ -1500,7 +1549,7 @@
                 ticket: "Ohana AI Expert (Học bổng 49%)",
                 attendees: "1",
                 source: "Landing Page Ohana AI Expert",
-                note: "Khảo sát AI: " + aiLevel + " | Nhu cầu: " + demand,
+                note: "Mã CK: " + orderCode + " | Khảo sát AI: " + aiLevel + " | Nhu cầu: " + demand,
                 status: "moi"
             };
 
@@ -1527,24 +1576,31 @@
                     sent = true;
                 }
 
-                // Cập nhật thông tin học viên vào bảng chuyển khoản & popup
-                latestTransferNote = name + " " + phone + " Ohana AI";
+                // Cập nhật thông tin học viên & mã QR VietQR SePay vào bảng chuyển khoản & popup
+                latestTransferNote = orderCode + " " + phone;
                 const noteInline = document.getElementById('payment-transfer-note');
                 const noteModal = document.getElementById('modal-transfer-note');
                 if (noteInline) noteInline.innerText = latestTransferNote;
                 if (noteModal) noteModal.innerText = latestTransferNote;
 
+                const sepayQrUrl = 'https://qr.sepay.vn/img?acc=894567&bank=Techcombank&amount=6600000&des=' + encodeURIComponent(orderCode);
+                const inlineQr = document.getElementById('inline-qr-img');
+                const modalQr = document.getElementById('modal-qr-img');
+                if (inlineQr) inlineQr.src = sepayQrUrl;
+                if (modalQr) modalQr.src = sepayQrUrl;
+
                 const greetingInline = document.getElementById('payment-student-greeting');
                 const greetingModal = document.getElementById('modal-student-greeting');
-                const greetingHtml = 'Chúc mừng học viên <strong class="text-cyan-300">' + name + '</strong> (<strong class="text-white">' + phone + '</strong>) đã giữ suất Học Bổng 49%. Vui lòng chuyển khoản học phí theo thông tin bên dưới:';
+                const greetingHtml = 'Chúc mừng học viên <strong class="text-cyan-300">' + name + '</strong> (<strong class="text-white">' + phone + '</strong>) đã giữ suất Học Bổng 49%. Quét mã VietQR bên dưới (tự động điền số tiền &amp; mã <strong class="text-amber-300">' + orderCode + '</strong>):';
                 if (greetingInline) greetingInline.innerHTML = greetingHtml;
                 if (greetingModal) greetingModal.innerHTML = greetingHtml;
 
-                // Hiển thị khung thông tin chuyển khoản và bật Popup
+                // Hiển thị khung thông tin chuyển khoản, bật Popup và bắt đầu theo dõi SePay
                 successMsg.classList.remove('hidden');
                 document.getElementById('leadForm').reset();
                 if (typeof lucide !== 'undefined') lucide.createIcons();
                 openPaymentModal();
+                startSepayPolling(orderCode);
 
             } catch (err) {
                 console.error("Lỗi gửi dữ liệu:", err);
