@@ -71,8 +71,8 @@ export default async function handler(req, res) {
     );
     const amount = Number(payload.transferAmount ?? payload.amount ?? 0);
     const ref = String(payload.referenceCode || payload.id || `SEPAY-${Date.now()}`);
-    const gateway = String(payload.gateway || "Techcombank");
-    const accountNumber = String(payload.accountNumber || "894567");
+    const gateway = String(payload.gateway || "MBBank");
+    const accountNumber = String(payload.accountNumber || "03388998899");
 
     const codeMatch = rawContent.toUpperCase().match(/(EXPERT\d{5,8}|OHANA\d{5,8})/);
     const orderCode = codeMatch ? codeMatch[1] : null;
